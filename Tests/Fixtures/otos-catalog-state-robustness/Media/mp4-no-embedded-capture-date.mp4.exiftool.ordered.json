@@ -1,0 +1,294 @@
+{
+  "arguments" : [
+    "-a",
+    "-n",
+    "-G1",
+    "-S",
+    "-sep",
+    "U+001F",
+    "--File:all",
+    "--System:all",
+    "--ExifTool:all"
+  ],
+  "exifToolVersion" : "13.55",
+  "fixture" : "otos-catalog-state-robustness/Media/mp4-no-embedded-capture-date.mp4",
+  "groups" : [
+    {
+      "name" : "QuickTime",
+      "tags" : [
+        {
+          "tag" : "MajorBrand",
+          "value" : "isom"
+        },
+        {
+          "tag" : "MinorVersion",
+          "value" : "0.2.0"
+        },
+        {
+          "tag" : "CompatibleBrands",
+          "value" : "isom.iso2.avc1.mp41"
+        },
+        {
+          "tag" : "MovieHeaderVersion",
+          "value" : "0"
+        },
+        {
+          "tag" : "CreateDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "ModifyDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "TimeScale",
+          "value" : "1000"
+        },
+        {
+          "tag" : "Duration",
+          "value" : "1.502"
+        },
+        {
+          "tag" : "PreferredRate",
+          "value" : "1"
+        },
+        {
+          "tag" : "PreferredVolume",
+          "value" : "1"
+        },
+        {
+          "tag" : "MatrixStructure",
+          "value" : "1 0 0 0 1 0 0 0 1"
+        },
+        {
+          "tag" : "PreviewTime",
+          "value" : "0"
+        },
+        {
+          "tag" : "PreviewDuration",
+          "value" : "0"
+        },
+        {
+          "tag" : "PosterTime",
+          "value" : "0"
+        },
+        {
+          "tag" : "SelectionTime",
+          "value" : "0"
+        },
+        {
+          "tag" : "SelectionDuration",
+          "value" : "0"
+        },
+        {
+          "tag" : "CurrentTime",
+          "value" : "0"
+        },
+        {
+          "tag" : "NextTrackID",
+          "value" : "2"
+        },
+        {
+          "tag" : "HandlerType",
+          "value" : "mdir"
+        },
+        {
+          "tag" : "HandlerVendorID",
+          "value" : "appl"
+        },
+        {
+          "tag" : "MediaDataSize",
+          "value" : "835502"
+        },
+        {
+          "tag" : "MediaDataOffset",
+          "value" : "1989"
+        }
+      ]
+    },
+    {
+      "name" : "Track1",
+      "tags" : [
+        {
+          "tag" : "TrackHeaderVersion",
+          "value" : "0"
+        },
+        {
+          "tag" : "TrackCreateDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "TrackModifyDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "TrackID",
+          "value" : "1"
+        },
+        {
+          "tag" : "TrackDuration",
+          "value" : "1.502"
+        },
+        {
+          "tag" : "TrackLayer",
+          "value" : "0"
+        },
+        {
+          "tag" : "TrackVolume",
+          "value" : "0"
+        },
+        {
+          "tag" : "MatrixStructure",
+          "value" : "1 0 0 0 1 0 0 0 1"
+        },
+        {
+          "tag" : "ImageWidth",
+          "value" : "959"
+        },
+        {
+          "tag" : "ImageHeight",
+          "value" : "1706"
+        },
+        {
+          "tag" : "MediaHeaderVersion",
+          "value" : "0"
+        },
+        {
+          "tag" : "MediaCreateDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "MediaModifyDate",
+          "value" : "0000:00:00 00:00:00"
+        },
+        {
+          "tag" : "MediaTimeScale",
+          "value" : "60000"
+        },
+        {
+          "tag" : "MediaDuration",
+          "value" : "1.5015"
+        },
+        {
+          "tag" : "MediaLanguageCode",
+          "value" : "und"
+        },
+        {
+          "tag" : "HandlerType",
+          "value" : "vide"
+        },
+        {
+          "tag" : "HandlerDescription",
+          "value" : "Video Media Handler"
+        },
+        {
+          "tag" : "GraphicsMode",
+          "value" : "0"
+        },
+        {
+          "tag" : "OpColor",
+          "value" : "0 0 0"
+        },
+        {
+          "tag" : "CompressorID",
+          "value" : "avc1"
+        },
+        {
+          "tag" : "SourceImageWidth",
+          "value" : "960"
+        },
+        {
+          "tag" : "SourceImageHeight",
+          "value" : "1706"
+        },
+        {
+          "tag" : "XResolution",
+          "value" : "72"
+        },
+        {
+          "tag" : "YResolution",
+          "value" : "72"
+        },
+        {
+          "tag" : "CompressorName",
+          "value" : "Lavc62.28.100 libx264"
+        },
+        {
+          "tag" : "BitDepth",
+          "value" : "24"
+        },
+        {
+          "tag" : "ColorProfiles",
+          "value" : "nclx"
+        },
+        {
+          "tag" : "ColorPrimaries",
+          "value" : "9"
+        },
+        {
+          "tag" : "TransferCharacteristics",
+          "value" : "18"
+        },
+        {
+          "tag" : "MatrixCoefficients",
+          "value" : "9"
+        },
+        {
+          "tag" : "VideoFullRangeFlag",
+          "value" : "0"
+        },
+        {
+          "tag" : "PixelAspectRatio",
+          "value" : "2559:2560"
+        },
+        {
+          "tag" : "BufferSize",
+          "value" : "0"
+        },
+        {
+          "tag" : "MaxBitrate",
+          "value" : "4451559"
+        },
+        {
+          "tag" : "AverageBitrate",
+          "value" : "0"
+        },
+        {
+          "tag" : "VideoFrameRate",
+          "value" : "59.9400599400599"
+        }
+      ]
+    },
+    {
+      "name" : "ItemList",
+      "tags" : [
+        {
+          "tag" : "Encoder",
+          "value" : "Lavf62.12.100"
+        }
+      ]
+    },
+    {
+      "name" : "Composite",
+      "tags" : [
+        {
+          "tag" : "ImageSize",
+          "value" : "959 1706"
+        },
+        {
+          "tag" : "Megapixels",
+          "value" : "1.636054"
+        },
+        {
+          "tag" : "AvgBitrate",
+          "value" : "4450077"
+        },
+        {
+          "tag" : "Rotation",
+          "value" : "0"
+        }
+      ]
+    }
+  ],
+  "schemaVersion" : 1
+}
