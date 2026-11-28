@@ -26,6 +26,6 @@ for fixture in "${required_committed[@]}"; do
   [[ -f "${fixtures}/${fixture}" ]] || { printf 'error: missing committed fixture %s\n' "${fixture}" >&2; exit 1; }
 done
 
-"${repo_root}/Scripts/bootstrap-fixtures.sh"
+"${repo_root}/script/bootstrap-fixtures.sh"
 
 printf 'All 17 required local fixtures are present.\n'
