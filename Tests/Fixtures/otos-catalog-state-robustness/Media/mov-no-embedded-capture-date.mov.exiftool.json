@@ -12,7 +12,7 @@
   "fixture" : "otos-catalog-state-robustness/Media/mov-no-embedded-capture-date.mov",
   "records" : [
     {
-      "Composite:AvgBitrate" : 12868421,
+      "Composite:AvgBitrate" : 4720661,
       "Composite:ImageSize" : "960 1280",
       "Composite:Megapixels" : 1.2287999999999999,
       "Composite:Rotation" : 0,
@@ -24,8 +24,8 @@
       "QuickTime:Duration" : 1.5,
       "QuickTime:MajorBrand" : "qt  ",
       "QuickTime:MatrixStructure" : "1 0 0 0 1 0 0 0 1",
-      "QuickTime:MediaDataOffset" : 1930,
-      "QuickTime:MediaDataSize" : 2412829,
+      "QuickTime:MediaDataOffset" : 1894,
+      "QuickTime:MediaDataSize" : 885124,
       "QuickTime:MinorVersion" : "0.2.0",
       "QuickTime:ModifyDate" : "0000:00:00 00:00:00",
       "QuickTime:MovieHeaderVersion" : 0,
@@ -43,7 +43,7 @@
       "Track1:ColorPrimaries" : 9,
       "Track1:ColorProfiles" : "nclc",
       "Track1:CompressorID" : "avc1",
-      "Track1:CompressorName" : "Lavc62.28.100 libx264",
+      "Track1:CompressorName" : "Lavc63.1.102 libx264",
       "Track1:GraphicsMode" : 0,
       "Track1:HandlerClass" : "dhlr",
       "Track1:HandlerDescription" : "DataHandler",
@@ -59,6 +59,7 @@
       "Track1:MediaModifyDate" : "0000:00:00 00:00:00",
       "Track1:MediaTimeScale" : 15360,
       "Track1:OpColor" : "0 0 0",
+      "Track1:PixelAspectRatio" : "1:1",
       "Track1:SourceImageHeight" : 1280,
       "Track1:SourceImageWidth" : 960,
       "Track1:TrackCreateDate" : "0000:00:00 00:00:00",
@@ -73,7 +74,7 @@
       "Track1:VideoFrameRate" : 60,
       "Track1:XResolution" : 72,
       "Track1:YResolution" : 72,
-      "UserData:SoftwareVersion" : "Lavf62.12.100"
+      "UserData:SoftwareVersion" : "Lavf63.1.102"
     }
   ],
   "schemaVersion" : 1

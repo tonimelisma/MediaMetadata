@@ -29,11 +29,12 @@ The source repository documents these real-media origins:
 | `dji_inspire3_car_4k120_rec709.mov` | [DJI Inspire 3 sample](https://www.dji.com/inspire-3/samples) | Bootstrap/local-only fixture |
 | `dji_ronin4d_4k_prores4444_25fps.mov` | [DJI Ronin 4D sample](https://www.dji.com/ronin-4d/samples) | Bootstrap/local-only fixture |
 
-Known metadata sensitivity is intentional in this corpus: the smartphone and
-GPS fixtures retain location-related metadata, and some ExifTool records retain
-camera or lens serial fields. These values already exist in the source fixture
-repository and are preserved so the records remain valid comparison evidence.
-Do not treat these fixtures as anonymized media.
+The three owner-recorded clips are redacted in place, matching videometa's ADR 0015: their video
+and audio samples are zeroed and every GPS position (ISO 6709 strings, Sony NRTM XML and `rtmd`
+values) is rewritten, same length, to the Space Needle, Seattle (47.6205 N, 122.3493 W). Every
+other container and metadata byte is what the camera wrote, so they remain real-camera evidence
+for the metadata paths; they no longer play. Some ExifTool records retain camera or lens serial
+fields.
 
 The three local-only media files are ignored by Git here, matching their source
 repository policy, and have public download records in
@@ -64,7 +65,20 @@ The duplicate copies are intentionally omitted; the canonical files live under
 
 The source README records these files as user-provided and rights-clean. It
 also prohibits fixtures with sensitive subjects, locations, or private
-metadata.
+metadata. To meet that rule the pictures are synthetic:
+
+- `jpeg-exif-offset-date.jpg` keeps the camera's APP1 EXIF/XMP, APP10 and
+  APP13 segments byte for byte; the compressed image (6192×4128, 4:2:0
+  baseline) is a generated test card, and the EXIF thumbnail is a generated
+  160×106 card padded to the original thumbnail length, so no EXIF offset
+  moves.
+- `ios-heic-offset-date.heic` keeps every byte except the EXIF GPS latitude
+  and longitude, rewritten in place to 47.6205 N, 122.3493 W.
+- `mov-no-embedded-capture-date.mov` and `mp4-no-embedded-capture-date.mp4`
+  are FFmpeg `testsrc2` encodes with the original stream parameters
+  (dimensions, frame rate and count, H.264 profile and level, BT.2020/HLG
+  `colr`, the MP4's 2559:2560 sample aspect ratio and 1000 movie timescale)
+  and, like the originals, no embedded capture date.
 
 ### `nom-exif/`
 
@@ -96,12 +110,12 @@ metadata.
 ## Privacy and Licensing Record
 
 Apart from `nom-exif/`, this import copies files already maintained by the user
-in existing fixture repositories. `nom-exif/meta.mov` is third-party media
+in existing fixture repositories, redacted as described above. `nom-exif/meta.mov` is third-party media
 redistributed under its MIT license, as recorded above. The Otos files
 carry an explicit rights-clean statement. The `videometa` files retain the
 published acquisition information above; the committed files were already
-versioned in that source repository. No independent visual privacy or licensing
-review of the user-owned files was performed during this mechanical import.
+versioned in that source repository. The user-owned files were reviewed
+for privacy and redacted as described above.
 
 Before adding another real-media fixture, document its source device or app,
 acquisition date or source link, rights to redistribute it, privacy review, and

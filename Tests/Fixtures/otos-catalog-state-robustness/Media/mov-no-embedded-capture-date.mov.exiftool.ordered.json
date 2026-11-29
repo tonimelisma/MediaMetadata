@@ -90,11 +90,11 @@
         },
         {
           "tag" : "MediaDataSize",
-          "value" : "2412829"
+          "value" : "885124"
         },
         {
           "tag" : "MediaDataOffset",
-          "value" : "1930"
+          "value" : "1894"
         }
       ]
     },
@@ -223,7 +223,7 @@
         },
         {
           "tag" : "CompressorName",
-          "value" : "Lavc62.28.100 libx264"
+          "value" : "Lavc63.1.102 libx264"
         },
         {
           "tag" : "BitDepth",
@@ -246,6 +246,10 @@
           "value" : "9"
         },
         {
+          "tag" : "PixelAspectRatio",
+          "value" : "1:1"
+        },
+        {
           "tag" : "VideoFrameRate",
           "value" : "60"
         }
@@ -256,7 +260,7 @@
       "tags" : [
         {
           "tag" : "SoftwareVersion",
-          "value" : "Lavf62.12.100"
+          "value" : "Lavf63.1.102"
         }
       ]
     },
@@ -273,7 +277,7 @@
         },
         {
           "tag" : "AvgBitrate",
-          "value" : "12868421"
+          "value" : "4720661"
         },
         {
           "tag" : "Rotation",

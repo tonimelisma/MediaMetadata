@@ -98,11 +98,11 @@
         },
         {
           "tag" : "MediaDataSize",
-          "value" : "835502"
+          "value" : "1147336"
         },
         {
           "tag" : "MediaDataOffset",
-          "value" : "1989"
+          "value" : "1996"
         }
       ]
     },
@@ -211,7 +211,7 @@
         },
         {
           "tag" : "CompressorName",
-          "value" : "Lavc62.28.100 libx264"
+          "value" : "Lavc63.1.102 libx264"
         },
         {
           "tag" : "BitDepth",
@@ -247,7 +247,7 @@
         },
         {
           "tag" : "MaxBitrate",
-          "value" : "4451559"
+          "value" : "6113012"
         },
         {
           "tag" : "AverageBitrate",
@@ -264,7 +264,7 @@
       "tags" : [
         {
           "tag" : "Encoder",
-          "value" : "Lavf62.12.100"
+          "value" : "Lavf63.1.102"
         }
       ]
     },
@@ -281,7 +281,7 @@
         },
         {
           "tag" : "AvgBitrate",
-          "value" : "4450077"
+          "value" : "6110977"
         },
         {
           "tag" : "Rotation",
