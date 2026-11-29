@@ -42,10 +42,13 @@ public enum MediaMetadataReader {
     /// | isoBMFF | 3 | Content identifier (0.8.2) |
     /// | heif | 3 | Exposure (0.9.4) |
     /// | jpeg, tiff, png, webp | 2 | Exposure (0.9.4) |
+    /// | jpeg, tiff, png, webp | 3 | Continuous-shooting frame (0.9.5) |
+    /// | heif | 4 | Continuous-shooting frame (0.9.5) |
+    /// | isoBMFF | 4 | Video log encoding (0.9.10) |
     public static func extractionRevision(for family: MediaFormat.Family) -> Int {
         switch family {
-        case .heif: 4
-        case .isoBMFF, .jpeg, .tiff, .png, .webp: 3
+        case .heif, .isoBMFF: 4
+        case .jpeg, .tiff, .png, .webp: 3
         case .unknown: 2
         case .gif, .riffAVI, .riffWAV, .id3: 0
         }
@@ -710,9 +713,10 @@ struct RawVideoInfo: Equatable, Sendable {
     var durationSeconds: Double?
     var frameRate: Double?
     var codecFourCC: String?
+    var logEncoding: LogEncoding?
 
     var isEmpty: Bool {
-        durationSeconds == nil && frameRate == nil && codecFourCC == nil
+        durationSeconds == nil && frameRate == nil && codecFourCC == nil && logEncoding == nil
     }
 }
 

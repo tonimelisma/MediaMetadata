@@ -168,6 +168,8 @@ final class RealFixtureGoldenTests: XCTestCase {
             assertOptionalDoubleEqual(actual.frameRate, expected.frameRate, accuracy: 0.05, "\(context): frameRate")
             XCTAssertEqual(actual.codec?.identifier, expected.codec, "\(context): codec")
             XCTAssertEqual(actual.codec.flatMap { VideoCodec(identifier: $0.identifier) }, actual.codec, "\(context): codec round-trip")
+            XCTAssertEqual(actual.logEncoding?.curve.identifier, expected.logCurve, "\(context): log curve")
+            XCTAssertEqual(actual.logEncoding?.gamut?.identifier, expected.logGamut, "\(context): log gamut")
         default:
             XCTFail("\(context): video presence mismatch")
         }
@@ -310,6 +312,9 @@ private struct GoldenVideo: Decodable {
     let durationSeconds: Double?
     let frameRate: Double?
     let codec: String?
+    /// Absent in the goldens for every fixture that records no log encoding.
+    let logCurve: String?
+    let logGamut: String?
 }
 
 private extension XCTestCase {

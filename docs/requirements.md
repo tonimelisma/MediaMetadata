@@ -142,6 +142,12 @@ GitHub issues.
   a single shot, a bracket or another maker's file. [verified]
 - **MM-045** The reader shall report a RAW file's embedded previews as byte ranges, largest
   first, bounds-checked but never read. ([ADR 0005](adr/0005-mechanism-here-policy-in-the-consumer.md)) [verified]
+- **MM-051** The reader shall report a video's log encoding — curve and, when the file names it,
+  gamut — from Apple's `logs` box in the first video track's sample entry and from Sony's NRTM
+  XML (`CaptureGammaEquation`, `CaptureColorPrimaries`), the sample entry's winning, and none for
+  HLG, standard gammas, an unknown identifier or another maker's file. [verified]
+- **MM-052** Log curve and gamut identifiers shall be stable strings that round-trip through
+  `LogCurve(identifier:)` and `LogGamut(identifier:)`. [verified]
 
 ## Persistence and the real-media corpus
 

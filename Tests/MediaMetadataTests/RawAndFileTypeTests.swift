@@ -202,7 +202,7 @@ final class RawAndFileTypeTests: XCTestCase {
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .tiff), 3, "Continuous-shooting frame (0.9.5)")
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .jpeg), 3, "Continuous-shooting frame (0.9.5)")
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .heif), 4, "Continuous-shooting frame (0.9.5)")
-        XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .isoBMFF), 3)
+        XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .isoBMFF), 4, "Video log encoding (0.9.10)")
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .unknown), 2, "PNG, WebP and GIF left it (0.8.0)")
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .png), 3, "Continuous-shooting frame (0.9.5)")
         XCTAssertEqual(MediaMetadataReader.extractionRevision(for: .webp), 3, "Continuous-shooting frame (0.9.5)")

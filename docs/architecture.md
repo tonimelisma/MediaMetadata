@@ -194,6 +194,13 @@ transport round trip per file.
 - `VideoCodec` is an enum (`h264`, `hevc`, `proRes`, …) with an `.other(fourCC:)`
   fallback so the open-ended codec set stays lossless yet typed. `identifier` is a
   stable, round-trippable string for storage.
+- `VideoInfo.logEncoding` is a camera log clip's `LogCurve` and, when recorded, its
+  `LogGamut`: the only way to know a log clip, since codec colour tags define no log curve.
+  The first video track's sample entry is walked past its 78-byte visual header for Apple's
+  `logs` box (Core Media's `LogTransferFunction`); Sony's NRTM XML gives
+  `CaptureGammaEquation`/`CaptureColorPrimaries`. The sample entry wins. Both raw values are
+  kept as findings; an unknown identifier reports `nil`. A gamut-only variant (Apple Log 2,
+  F-Log2 C) is its curve with that gamut.
 - `PixelGeometry` reports the **stored** raster size (how Exif, HEIF `ispe` and a
   track header all record it) plus `Orientation`. For PNG, WebP and GIF the container
   header (`IHDR`, `VP8X`/`VP8 `/`VP8L`, the logical screen) is the size source and wins
