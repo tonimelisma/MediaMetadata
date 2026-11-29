@@ -17,6 +17,10 @@ private let mdtaMetadataKeysOfInterest: Set<String> = [
 struct ISOBMFFMetadataParser {
     static let quickTimeEpoch = Date(timeIntervalSince1970: -2_082_844_800)
     private static let maxMetadataPayloadLength = 1_048_576
+    /// A `logs` identifier is a short reverse-DNS string; anything longer is not one.
+    private static let maxLogTransferFunctionLength: UInt64 = 256
+    /// The fixed fields of a visual sample entry before its child boxes.
+    private static let visualSampleEntryHeaderLength: UInt64 = 78
     private static let sonyUSMTUUID: [UInt8] = [
         0x55, 0x53, 0x4D, 0x54, 0x21, 0xD2, 0x4F, 0xCE,
         0xBB, 0x88, 0x69, 0x5C, 0xFA, 0xC9, 0xC7, 0x40,
@@ -93,6 +97,8 @@ struct ISOBMFFMetadataParser {
     private var heifImageExtents: [Int: (width: Int, height: Int)] = [:]
     private var heifItemPropertyAssociations: [UInt32: [Int]] = [:]
     private var rawVideo = RawVideoInfo()
+    /// The log encoding Sony's XML names; the video sample entry's own wins over it.
+    private var sonyLogEncoding: LogEncoding?
     private var currentTrack = TrackScratch()
     private var sawVideoTrack = false
     private var sawAudioTrack = false
@@ -105,6 +111,7 @@ struct ISOBMFFMetadataParser {
         var mediaDurationUnits: UInt64?
         var sampleCount: UInt64?
         var codecFourCC: String?
+        var logEncoding: LogEncoding?
     }
 
     init(source: MediaByteSource, fileExtension: String) {
@@ -133,7 +140,7 @@ struct ISOBMFFMetadataParser {
             provenance: [
                 ParserProvenance(parser: isoParserName, status: .parsed)
             ],
-            video: rawVideo.isEmpty ? nil : rawVideo
+            video: videoInfo()
         )
     }
 
@@ -170,7 +177,7 @@ struct ISOBMFFMetadataParser {
         case "hdlr":
             parseTrackHandler(box)
         case "stsd":
-            parseSampleDescription(box)
+            parseSampleDescription(box, path: path)
         case "stts":
             parseTimeToSample(box)
         case "tkhd":
@@ -207,6 +214,7 @@ struct ISOBMFFMetadataParser {
         }
         if rawVideo.codecFourCC == nil {
             rawVideo.codecFourCC = currentTrack.codecFourCC
+            rawVideo.logEncoding = currentTrack.logEncoding
         }
         if rawVideo.frameRate == nil,
            let count = currentTrack.sampleCount, count > 0,
@@ -293,8 +301,9 @@ struct ISOBMFFMetadataParser {
         currentTrack.handler = readASCIIString(offset: box.payloadStart + 8, length: 4)
     }
 
-    /// First sample-entry four-character code from `stsd` (the codec).
-    private mutating func parseSampleDescription(_ box: Box) {
+    /// First sample-entry four-character code from `stsd` (the codec) and, for a video
+    /// track, the log encoding its sample entry names.
+    private mutating func parseSampleDescription(_ box: Box, path: String) {
         guard let entryCount = readUInt32(offset: box.payloadStart + 4), entryCount >= 1 else {
             return
         }
@@ -303,6 +312,38 @@ struct ISOBMFFMetadataParser {
             return
         }
         currentTrack.codecFourCC = readASCIIString(offset: entryStart + 4, length: 4)
+        guard currentTrack.handler == "vide", let entry = readBox(at: entryStart, limit: box.end) else {
+            return
+        }
+        parseVisualSampleEntryChildren(entry, path: "\(path).\(entry.type)")
+    }
+
+    /// The child boxes of a visual sample entry, after its 78-byte header (ISO/IEC 14496-12
+    /// `VisualSampleEntry`, the same size in QuickTime's video sample description). Only
+    /// Apple's `logs` box is read: the log curve Core Media calls `LogTransferFunction`.
+    private mutating func parseVisualSampleEntryChildren(_ entry: Box, path: String) {
+        var cursor = entry.payloadStart + Self.visualSampleEntryHeaderLength
+        while cursor + 8 <= entry.end, let child = readBox(at: cursor, limit: entry.end) {
+            if child.type == "logs" {
+                parseLogTransferFunction(child, path: "\(path).logs")
+            }
+            guard child.end > cursor else {
+                break
+            }
+            cursor = child.end
+        }
+    }
+
+    private mutating func parseLogTransferFunction(_ box: Box, path: String) {
+        guard box.payloadLength > 0,
+              box.payloadLength <= Self.maxLogTransferFunctionLength,
+              let data = readData(offset: box.payloadStart, length: box.payloadLength),
+              let text = String(data: data, encoding: .utf8) else {
+            return
+        }
+        let identifier = text.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespacesAndNewlines))
+        appendFinding(namespace: "quicktime.sampleEntry", key: "LogTransferFunction", value: identifier, sourcePath: path, byteRange: box.payloadStart..<box.end)
+        currentTrack.logEncoding = LogEncoding(quickTimeLogTransferFunction: identifier)
     }
 
     /// Sums the time-to-sample (`stts`) table to get the track's video sample count.
@@ -849,7 +890,22 @@ struct ISOBMFFMetadataParser {
         applySonyNRTMMetadata(Self.parseSonyNRTMXML(xml), path: path)
     }
 
+    private func videoInfo() -> RawVideoInfo? {
+        var video = rawVideo
+        if video.logEncoding == nil, sawVideoTrack {
+            video.logEncoding = sonyLogEncoding
+        }
+        return video.isEmpty ? nil : video
+    }
+
     private mutating func applySonyNRTMMetadata(_ metadata: SonyNRTMMetadata, path: String) {
+        if let gamma = metadata.captureGammaEquation {
+            appendFinding(namespace: "sony.nrtm", key: "CaptureGammaEquation", value: gamma, sourcePath: "\(path).CaptureGammaEquation", byteRange: nil)
+            if let primaries = metadata.captureColorPrimaries {
+                appendFinding(namespace: "sony.nrtm", key: "CaptureColorPrimaries", value: primaries, sourcePath: "\(path).CaptureColorPrimaries", byteRange: nil)
+            }
+            sonyLogEncoding = LogEncoding(sonyGammaEquation: gamma, colorPrimaries: metadata.captureColorPrimaries)
+        }
         if let creationTimestamp = metadata.creationTimestamp {
             recordTimestamp(creationTimestamp, role: .quickTimeCreationDate, namespace: "sony.nrtm", key: "CreationDate", sourcePath: "\(path).CreationDate")
         }

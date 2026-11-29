@@ -275,6 +275,8 @@ if let turn = result.levelingTurnDegrees { print(turn) } // -15.8
 // Video specifics.
 if let video = result.video {
     print(video.durationSeconds ?? 0, video.frameRate ?? 0, video.codec?.identifier ?? "") // "hevc"
+    // A camera log clip's curve and gamut, when the camera recorded them.
+    if let log = video.logEncoding { print(log.curve.identifier, log.gamut?.identifier ?? "") } // "sLog3" "sGamut3Cine"
 }
 
 // Persisting results? Store the revision of the row's family beside it. A lower stored
@@ -378,6 +380,17 @@ tag `0xB049`, is continuous). A single shot, a bracket and another maker's file 
 `nil`. Because it is a newly reported field, `extractionRevision(for:)` rises for the
 families that carry Exif (jpeg, tiff, png and webp to 3, heif to 4).
 
+## Migrating to 0.9.10
+
+0.9.10 adds `VideoInfo.logEncoding`: the camera log curve (`LogCurve`) and, when the file names
+it, the gamut (`LogGamut`) of a log clip. Apple's is read from the `logs` box Core Media writes
+in a QuickTime video sample entry (`com.apple.rec2020.apple-log` is Apple Log with BT.2020,
+`com.apple.apple-wide-gamut.apple-log` Apple Log 2: the same curve with Apple Wide Gamut);
+Sony's from `CaptureGammaEquation` and `CaptureColorPrimaries` in its XAVC NRTM XML. HLG
+(including Sony's `hlg-slog3ootf`) and standard gammas report `nil`, and so does every other
+maker's clip: none documents where it records log. Because it is a newly reported field,
+`extractionRevision(for:)` rises for isoBMFF to 4.
+
 ## Supported Formats
 
 | Format | Detection | Timestamps | Location | Camera | Video | Notes |
@@ -390,7 +403,7 @@ families that carry Exif (jpeg, tiff, png and webp to 3, heif to 4).
 | PNG | ✅ | ✅ | ✅ | ✅ | — | Size from `IHDR`; Exif from an `eXIf` chunk before `IDAT` (one after it is not read: the specification forbids it, and reaching it means walking the image data) |
 | WebP | ✅ | ✅ | ✅ | ✅ | — | Size from the `VP8X` canvas or the `VP8 `/`VP8L` bitstream header; Exif from the `EXIF` chunk |
 | GIF | ✅ | — | — | — | — | Logical screen size; GIF has no standard capture date |
-| ISO BMFF (MP4 / MOV) | ✅ | ✅ | ✅ | ✅ | ✅ | QuickTime metadata, GoPro GPMF, Sony NRTM; duration, frame rate, codec; rotation from the track matrix; `com.apple.quicktime.content.identifier` |
+| ISO BMFF (MP4 / MOV) | ✅ | ✅ | ✅ | ✅ | ✅ | QuickTime metadata, GoPro GPMF, Sony NRTM; duration, frame rate, codec, log encoding (Apple `logs`, Sony NRTM); rotation from the track matrix; `com.apple.quicktime.content.identifier` |
 | RIFF AVI | ✅ | ✅ | — | — | ✅ | `LIST.INFO` `ICRD` / `IDIT`; `avih`/`strh` duration, frame rate, codec |
 | RIFF WAV | ✅ | ✅ | — | — | — | `LIST.INFO` `ICRD`, Broadcast Wave `bext` origination date |
 | ID3v2 | ✅ | ✅ | — | — | — | `TDRC`, `TDOR`, legacy `TYER`/`TDAT`/`TIME` |

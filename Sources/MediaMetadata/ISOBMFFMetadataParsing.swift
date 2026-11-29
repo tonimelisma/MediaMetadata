@@ -42,6 +42,8 @@ extension ISOBMFFMetadataParser {
         let longitude: String?
         let gpsDateStamp: String?
         let gpsTimeStamp: String?
+        let captureGammaEquation: String?
+        let captureColorPrimaries: String?
     }
 
     struct ParsedLocation {
@@ -63,7 +65,9 @@ extension ISOBMFFMetadataParser {
             longitudeRef: firstSonyItem(named: "LongitudeRef", in: xml),
             longitude: firstSonyItem(named: "Longitude", in: xml),
             gpsDateStamp: firstSonyItem(named: "DateStamp", in: xml),
-            gpsTimeStamp: firstSonyItem(named: "TimeStamp", in: xml)
+            gpsTimeStamp: firstSonyItem(named: "TimeStamp", in: xml),
+            captureGammaEquation: firstSonyItem(named: "CaptureGammaEquation", in: xml),
+            captureColorPrimaries: firstSonyItem(named: "CaptureColorPrimaries", in: xml)
         )
     }
 
