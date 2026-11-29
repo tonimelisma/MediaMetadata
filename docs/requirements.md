@@ -94,8 +94,7 @@ GitHub issues.
 - **MM-028** The reader shall report ID3v2 `TDRC`, then `TDOR`, then legacy `TYER`/`TDAT`/`TIME`
   dates, moving past malformed ones. [verified]
 - **MM-050** When a WAV file has a Broadcast Wave `bext` chunk, the reader shall report its
-  origination date and time as `timestamps.waveOrigination`.
-  unverified: implemented in the RIFF parser but no test covers it yet (issue #32).
+  origination date and time as `timestamps.waveOrigination`. [verified]
 - **MM-029** The reader shall report QuickTime metadata dates and locations in MP4/MOV files,
   whatever `skip`, `uuid` or unknown boxes precede them. [verified]
 

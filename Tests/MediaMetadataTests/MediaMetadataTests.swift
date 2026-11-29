@@ -586,6 +586,61 @@ final class MediaMetadataTests: XCTestCase {
         XCTAssertTrue(result.diagnostics.isEmpty)
     }
 
+    // Validates: MM-050
+    func testRead_WAVReportsBroadcastWaveOriginationDate() throws {
+        let url = try writeFixture(
+            wavBroadcastWaveFixture(originationDate: "2026-04-26", originationTime: "19:33:52"),
+            extension: "wav"
+        )
+
+        let result = MediaMetadataReader.read(url: url)
+        let origination = try XCTUnwrap(result.timestamps.waveOrigination)
+
+        XCTAssertEqual(result.outcome, .parsed)
+        XCTAssertEqual(result.format.family, .riffWAV)
+        XCTAssertEqual(origination.year, 2026)
+        XCTAssertEqual(origination.month, 4)
+        XCTAssertEqual(origination.day, 26)
+        XCTAssertEqual(origination.hour, 19)
+        XCTAssertEqual(origination.minute, 33)
+        XCTAssertEqual(origination.second, 52)
+        XCTAssertEqual(origination.precision, .localFloating)
+        XCTAssertNil(origination.utcOffsetSeconds)
+        XCTAssertNil(origination.instant)
+        XCTAssertNil(result.timestamps.riffRecording)
+    }
+
+    // Validates: MM-050
+    func testRead_WAVIgnoresMalformedBroadcastWaveOriginationDate() throws {
+        let url = try writeFixture(
+            wavBroadcastWaveFixture(originationDate: "not-a-date", originationTime: "xx:yy:zz"),
+            extension: "wav"
+        )
+
+        let result = MediaMetadataReader.read(url: url)
+
+        XCTAssertEqual(result.outcome, .parsed)
+        XCTAssertEqual(result.format.family, .riffWAV)
+        XCTAssertNil(result.timestamps.waveOrigination)
+    }
+
+    // Validates: MM-050
+    func testRead_WAVIgnoresTruncatedBroadcastWaveChunk() throws {
+        let fixture = wavBroadcastWaveFixture(originationDate: "2026-04-26", originationTime: "19:33:52")
+        // A bext chunk whose declared payload ends inside the origination date.
+        let truncatedBext = riffChunk(id: "bext", payload: Data(fixture[20..<(20 + 256 + 32 + 32 + 4)]))
+        var data = Data("RIFF".utf8)
+        data.append(littleEndianUInt32(UInt32(4 + truncatedBext.count)))
+        data.append(Data("WAVE".utf8))
+        data.append(truncatedBext)
+        let url = try writeFixture(data, extension: "wav")
+
+        let result = MediaMetadataReader.read(url: url)
+
+        XCTAssertEqual(result.format.family, .riffWAV)
+        XCTAssertNil(result.timestamps.waveOrigination)
+    }
+
     // MARK: - Public typed contract
 
     // Validates: MM-019
@@ -967,6 +1022,31 @@ final class MediaMetadataTests: XCTestCase {
         data.append(littleEndianUInt32(UInt32(4 + listChunk.count)))
         data.append(Data("WAVE".utf8))
         data.append(listChunk)
+        return data
+    }
+
+    /// A WAV whose only chunk is a Broadcast Wave `bext` chunk (EBU Tech 3285):
+    /// Description (256), Originator (32), OriginatorReference (32),
+    /// OriginationDate (10), OriginationTime (8), then the fixed tail.
+    private func wavBroadcastWaveFixture(originationDate: String, originationTime: String) -> Data {
+        func field(_ text: String, length: Int) -> Data {
+            var bytes = Data(text.utf8.prefix(length))
+            bytes.append(Data(repeating: 0, count: length - bytes.count))
+            return bytes
+        }
+        var payload = field("Synthetic test take", length: 256)
+        payload.append(field("Test recorder", length: 32))
+        payload.append(field("REF0001", length: 32))
+        payload.append(field(originationDate, length: 10))
+        payload.append(field(originationTime, length: 8))
+        // TimeReference (8), Version (2), UMID (64), loudness (10), reserved (180).
+        payload.append(Data(repeating: 0, count: 8 + 2 + 64 + 10 + 180))
+        let bextChunk = riffChunk(id: "bext", payload: payload)
+
+        var data = Data("RIFF".utf8)
+        data.append(littleEndianUInt32(UInt32(4 + bextChunk.count)))
+        data.append(Data("WAVE".utf8))
+        data.append(bextChunk)
         return data
     }
 

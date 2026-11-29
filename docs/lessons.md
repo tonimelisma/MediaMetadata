@@ -16,5 +16,4 @@
 
 ## Open problems
 
-- WAV `bext` origination dates (MM-050) have no unit test: issue #32.
 - Matroska and standalone XMP are not read: issue #33.
