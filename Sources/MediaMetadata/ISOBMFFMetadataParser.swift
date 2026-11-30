@@ -1,7 +1,7 @@
 import Foundation
 
 private let isoParserName = "MediaMetadata.ISOBMFFMetadataParser"
-private let mdtaMetadataKeysOfInterest: Set<String> = [
+private let mdtaMetadataKeysOfInterest: Set<String> = Set([
     "com.android.manufacturer",
     "com.android.model",
     "com.apple.quicktime.camera.lens_model",
@@ -12,7 +12,7 @@ private let mdtaMetadataKeysOfInterest: Set<String> = [
     "com.apple.quicktime.make",
     "com.apple.quicktime.model",
     "samsung.android.utc_offset",
-]
+]).union(QuickTimeExposureKey.keys)
 
 struct ISOBMFFMetadataParser {
     static let quickTimeEpoch = Date(timeIntervalSince1970: -2_082_844_800)
@@ -21,6 +21,15 @@ struct ISOBMFFMetadataParser {
     private static let maxLogTransferFunctionLength: UInt64 = 256
     /// The fixed fields of a visual sample entry before its child boxes.
     private static let visualSampleEntryHeaderLength: UInt64 = 78
+    /// The fixed fields of any sample entry before its child boxes (reserved, data-reference index).
+    private static let sampleEntryHeaderLength: UInt64 = 8
+    /// How much of a timed-metadata sample is read. RDD 18's Lens and Camera Unit sets lead
+    /// Sony's 19,456-byte samples and end within 400 bytes; Apple's `mebx` samples are a few
+    /// items. A set or item beyond this is not read.
+    private static let maxTimedSampleReadLength: UInt64 = 4096
+    /// Sample-table bounds: a `stsc` run list or a `mebx` key table longer than this is not read.
+    private static let maxSampleToChunkEntries: UInt32 = 100_000
+    private static let maxMebxKeys = 1_000
     private static let sonyUSMTUUID: [UInt8] = [
         0x55, 0x53, 0x4D, 0x54, 0x21, 0xD2, 0x4F, 0xCE,
         0xBB, 0x88, 0x69, 0x5C, 0xFA, 0xC9, 0xC7, 0x40,
@@ -84,6 +93,8 @@ struct ISOBMFFMetadataParser {
 
     private let source: MediaByteSource
     private let fileExtension: String
+    /// The most timed-metadata samples read from one track (``VideoExposure/defaultSampleLimit``).
+    private let exposureSampleLimit: Int
     private var brand: String?
     private var findings: [MetadataFinding] = []
     private var timestamps: [CaptureTimestampCandidate] = []
@@ -103,6 +114,10 @@ struct ISOBMFFMetadataParser {
     private var sawVideoTrack = false
     private var sawAudioTrack = false
     private var sawImageSequenceTrack = false
+    /// Whether an `rtmd` track was read, and which Apple keys a `mebx` track already gave:
+    /// the first track recording each is the one read.
+    private var readAcquisitionMetadataTrack = false
+    private var readQuickTimeExposureKeys = Set<QuickTimeExposureKey>()
 
     /// Per-track scratch gathered while walking a `trak`, finalized in ``finalizeTrack()``.
     private struct TrackScratch {
@@ -112,11 +127,35 @@ struct ISOBMFFMetadataParser {
         var sampleCount: UInt64?
         var codecFourCC: String?
         var logEncoding: LogEncoding?
+        /// A `meta` track's sample table, for reading its timed-metadata samples.
+        var sampleTable = SampleTable()
+        /// A `mebx` sample entry's exposure keys by local key ID, each one whose data type it reads.
+        var mebxKeys: [UInt32: QuickTimeExposureKey] = [:]
     }
 
-    init(source: MediaByteSource, fileExtension: String) {
+    /// Where a track's samples are: ISO/IEC 14496-12 §8.7 `stsz`, `stsc` and `stco`/`co64`.
+    private struct SampleTable {
+        struct ChunkRun {
+            let firstChunk: UInt32
+            let samplesPerChunk: UInt32
+            let descriptionIndex: UInt32
+        }
+
+        var sampleCount: UInt32 = 0
+        /// Nonzero when every sample has this size.
+        var fixedSampleSize: UInt32 = 0
+        /// The first entry of `stsz`'s size table, when samples differ in size.
+        var sampleSizesOffset: UInt64?
+        var chunkRuns: [ChunkRun] = []
+        var chunkOffsetsStart: UInt64?
+        var chunkCount: UInt32 = 0
+        var chunkOffsetSize: UInt64 = 4
+    }
+
+    init(source: MediaByteSource, fileExtension: String, exposureSampleLimit: Int = VideoExposure.defaultSampleLimit) {
         self.source = source
         self.fileExtension = fileExtension
+        self.exposureSampleLimit = exposureSampleLimit
     }
 
     mutating func parse() -> ParsedMetadata {
@@ -180,6 +219,10 @@ struct ISOBMFFMetadataParser {
             parseSampleDescription(box, path: path)
         case "stts":
             parseTimeToSample(box)
+        case "stsz", "stsc", "stco", "co64":
+            if currentTrack.handler == "meta" {
+                parseSampleTable(box)
+            }
         case "tkhd":
             recordQuickTimeContainerCreationDate(box, path: path)
             parseTrackDimensions(box, path: path)
@@ -193,11 +236,12 @@ struct ISOBMFFMetadataParser {
     private mutating func parseTrack(_ box: Box, path: String) {
         currentTrack = TrackScratch()
         walkChildren(start: box.payloadStart, end: box.end, path: path)
-        finalizeTrack()
+        finalizeTrack(path: path)
     }
 
-    /// Adopts the first video track's codec and frame rate once its boxes are walked.
-    private mutating func finalizeTrack() {
+    /// Adopts the first video track's codec and frame rate once its boxes are walked, and
+    /// reads a timed-metadata track's exposure.
+    private mutating func finalizeTrack(path: String) {
         switch currentTrack.handler {
         case "vide":
             sawVideoTrack = true
@@ -208,6 +252,9 @@ struct ISOBMFFMetadataParser {
             sawImageSequenceTrack = true
         default:
             break
+        }
+        if currentTrack.handler == "meta" {
+            readTimedExposure(path: path)
         }
         guard currentTrack.handler == "vide" else {
             return
@@ -312,10 +359,17 @@ struct ISOBMFFMetadataParser {
             return
         }
         currentTrack.codecFourCC = readASCIIString(offset: entryStart + 4, length: 4)
-        guard currentTrack.handler == "vide", let entry = readBox(at: entryStart, limit: box.end) else {
+        guard let entry = readBox(at: entryStart, limit: box.end) else {
             return
         }
-        parseVisualSampleEntryChildren(entry, path: "\(path).\(entry.type)")
+        switch (currentTrack.handler, entry.type) {
+        case ("vide", _):
+            parseVisualSampleEntryChildren(entry, path: "\(path).\(entry.type)")
+        case ("meta", "mebx"):
+            parseMebxKeys(entry, path: "\(path).mebx")
+        default:
+            break
+        }
     }
 
     /// The child boxes of a visual sample entry, after its 78-byte header (ISO/IEC 14496-12
@@ -344,6 +398,233 @@ struct ISOBMFFMetadataParser {
         let identifier = text.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespacesAndNewlines))
         appendFinding(namespace: "quicktime.sampleEntry", key: "LogTransferFunction", value: identifier, sourcePath: path, byteRange: box.payloadStart..<box.end)
         currentTrack.logEncoding = LogEncoding(quickTimeLogTransferFunction: identifier)
+    }
+
+    // MARK: - Timed exposure metadata
+
+    /// Records where a `meta` track's samples are, without reading the tables' entries: a
+    /// sample's size and its chunk's offset are read only for the samples summarised.
+    private mutating func parseSampleTable(_ box: Box) {
+        let payload = box.payloadStart
+        switch box.type {
+        case "stsz":
+            guard let size = readUInt32(offset: payload + 4), let count = readUInt32(offset: payload + 8) else {
+                return
+            }
+            if size == 0 {
+                guard 12 + UInt64(count) * 4 <= box.payloadLength else {
+                    return
+                }
+                currentTrack.sampleTable.sampleSizesOffset = payload + 12
+            }
+            currentTrack.sampleTable.fixedSampleSize = size
+            currentTrack.sampleTable.sampleCount = count
+        case "stsc":
+            guard let count = readUInt32(offset: payload + 4), count <= Self.maxSampleToChunkEntries,
+                  8 + UInt64(count) * 12 <= box.payloadLength,
+                  let entries = readData(offset: payload + 8, length: UInt64(count) * 12) else {
+                return
+            }
+            currentTrack.sampleTable.chunkRuns = (0..<Int(count)).map { index in
+                SampleTable.ChunkRun(
+                    firstChunk: Self.readUInt32(from: entries, offset: index * 12),
+                    samplesPerChunk: Self.readUInt32(from: entries, offset: index * 12 + 4),
+                    descriptionIndex: Self.readUInt32(from: entries, offset: index * 12 + 8)
+                )
+            }
+        default:
+            let entrySize: UInt64 = box.type == "co64" ? 8 : 4
+            guard let count = readUInt32(offset: payload + 4), 8 + UInt64(count) * entrySize <= box.payloadLength else {
+                return
+            }
+            currentTrack.sampleTable.chunkOffsetsStart = payload + 8
+            currentTrack.sampleTable.chunkCount = count
+            currentTrack.sampleTable.chunkOffsetSize = entrySize
+        }
+    }
+
+    /// The exposure keys of a `mebx` sample entry's `keys` box: one box per local key ID (its
+    /// type), holding a `keyd` (namespace `mdta` and the key) and a `dtyp` (namespace 0 and a
+    /// well-known type, or 1 and a reverse-DNS type name).
+    private mutating func parseMebxKeys(_ entry: Box, path: String) {
+        var cursor = entry.payloadStart + Self.sampleEntryHeaderLength
+        while cursor + 8 <= entry.end, let child = readBox(at: cursor, limit: entry.end) {
+            if child.type == "keys" {
+                var keyCursor = child.payloadStart
+                var keysSeen = 0
+                while keyCursor + 8 <= child.end, keysSeen < Self.maxMebxKeys,
+                      let keyBox = readBox(at: keyCursor, limit: child.end) {
+                    parseMebxKey(keyBox, path: path)
+                    keysSeen += 1
+                    keyCursor = keyBox.end
+                }
+            }
+            cursor = child.end
+        }
+    }
+
+    private mutating func parseMebxKey(_ keyBox: Box, path: String) {
+        var name: String?
+        var dataType: MebxDataType?
+        var cursor = keyBox.payloadStart
+        while cursor + 8 <= keyBox.end, let child = readBox(at: cursor, limit: keyBox.end) {
+            switch child.type {
+            case "keyd" where child.payloadLength > 4 && child.payloadLength <= 1024:
+                if readASCIIString(offset: child.payloadStart, length: 4) == "mdta" {
+                    name = readString(offset: child.payloadStart + 4, length: child.payloadLength - 4)
+                }
+            case "dtyp" where child.payloadLength >= 8 && child.payloadLength <= 1024:
+                switch readUInt32(offset: child.payloadStart) {
+                case 0:
+                    dataType = readUInt32(offset: child.payloadStart + 4).map(MebxDataType.wellKnown)
+                case 1:
+                    dataType = readString(offset: child.payloadStart + 4, length: child.payloadLength - 4).map(MebxDataType.reverseDNS)
+                default:
+                    break
+                }
+            default:
+                break
+            }
+            cursor = child.end
+        }
+        guard let name, let key = QuickTimeExposureKey(key: name), key.accepts(dataType) else {
+            return
+        }
+        currentTrack.mebxKeys[Self.readUInt32(from: keyBox.typeBytes)] = key
+        appendFinding(namespace: "quicktime.mebx", key: name, value: String(Self.readUInt32(from: keyBox.typeBytes)), sourcePath: "\(path).keys", byteRange: keyBox.start..<keyBox.end)
+    }
+
+    /// Reads the exposure of a timed-metadata track — the first `rtmd` track, and each `mebx`
+    /// track for the Apple keys no earlier track gave — from up to `exposureSampleLimit` of
+    /// its samples, spread evenly through it.
+    private mutating func readTimedExposure(path: String) {
+        let isAcquisitionMetadata = currentTrack.codecFourCC == "rtmd" && !readAcquisitionMetadataTrack
+        let keys = currentTrack.mebxKeys.filter { !readQuickTimeExposureKeys.contains($0.value) }
+        guard exposureSampleLimit > 0, isAcquisitionMetadata || !keys.isEmpty else {
+            return
+        }
+        let table = currentTrack.sampleTable
+        var framesRead = 0
+        var unreadable = 0
+        // Every sample is located before any is read: the tables are in `moov` and the
+        // samples in `mdat`, and interleaving them would make a read buffer that holds one
+        // region fetch `moov` again for every sample.
+        let locations = Self.summarisedSampleIndices(count: table.sampleCount, limit: exposureSampleLimit).map { sampleLocation($0, in: table) }
+        for location in locations {
+            guard let location,
+                  let data = readData(offset: location.offset, length: min(location.size, Self.maxTimedSampleReadLength)) else {
+                unreadable += 1
+                continue
+            }
+            let frame = isAcquisitionMetadata
+                ? AcquisitionMetadata.frameExposure(inSample: data)
+                : Self.mebxFrameExposure(data, keys: keys)
+            if let frame {
+                rawVideo.exposure.frames.append(frame)
+                framesRead += 1
+            }
+        }
+        if isAcquisitionMetadata {
+            readAcquisitionMetadataTrack = true
+        } else {
+            readQuickTimeExposureKeys.formUnion(keys.values)
+        }
+        appendFinding(namespace: "quicktime.timedMetadata", key: currentTrack.codecFourCC ?? "", value: "\(framesRead) of \(table.sampleCount) samples", sourcePath: path, byteRange: nil)
+        if unreadable > 0 {
+            appendDiagnostic(code: "timedMetadataSampleUnreadable", message: "\(unreadable) timed-metadata samples could not be located or read.", byteRange: nil)
+        }
+    }
+
+    /// Every sample of a track of up to `limit`; else the middle sample of each of `limit`
+    /// equal parts of the track.
+    private static func summarisedSampleIndices(count: UInt32, limit: Int) -> [UInt32] {
+        let limit = UInt64(limit)
+        guard UInt64(count) > limit else {
+            return Array(0..<count)
+        }
+        return (0..<limit).map { part in UInt32((2 * part + 1) * UInt64(count) / (2 * limit)) }
+    }
+
+    /// A `mebx` sample's items: boxes typed by local key ID, holding the value.
+    private static func mebxFrameExposure(_ data: Data, keys: [UInt32: QuickTimeExposureKey]) -> FrameExposure? {
+        var frame = FrameExposure()
+        var cursor = 0
+        while cursor + 8 <= data.count {
+            let size = Int(readUInt32(from: data, offset: cursor))
+            guard size >= 8, size <= data.count - cursor else {
+                break
+            }
+            if let key = keys[readUInt32(from: data, offset: cursor + 4)] {
+                key.apply(mebxValue: data.subdata(in: (data.startIndex + cursor + 8)..<(data.startIndex + cursor + size)), to: &frame)
+            }
+            cursor += size
+        }
+        return frame.isEmpty ? nil : frame
+    }
+
+    /// Sample `index` (0-based)'s byte range, found through the chunk runs of `stsc`. Only
+    /// the first sample description's samples are read: its keys are the ones parsed.
+    private func sampleLocation(_ index: UInt32, in table: SampleTable) -> (offset: UInt64, size: UInt64)? {
+        guard let chunkOffsetsStart = table.chunkOffsetsStart else {
+            return nil
+        }
+        var firstSampleOfRun: UInt64 = 0
+        for (position, run) in table.chunkRuns.enumerated() {
+            let nextFirstChunk = position + 1 < table.chunkRuns.count
+                ? UInt64(table.chunkRuns[position + 1].firstChunk)
+                : UInt64(table.chunkCount) + 1
+            guard run.firstChunk >= 1, run.samplesPerChunk >= 1, nextFirstChunk > UInt64(run.firstChunk) else {
+                return nil
+            }
+            // At most (2^32 − 1)², and `firstSampleOfRun` grows only while it stays at or below
+            // `index` (< 2^32), so neither the product nor the sum below can overflow.
+            let runSamples = (nextFirstChunk - UInt64(run.firstChunk)) * UInt64(run.samplesPerChunk)
+            guard UInt64(index) < firstSampleOfRun + runSamples else {
+                firstSampleOfRun += runSamples
+                continue
+            }
+            let withinRun = UInt64(index) - firstSampleOfRun
+            let chunk = UInt64(run.firstChunk) + withinRun / UInt64(run.samplesPerChunk)
+            let indexInChunk = withinRun % UInt64(run.samplesPerChunk)
+            guard run.descriptionIndex == 1, chunk <= UInt64(table.chunkCount),
+                  let chunkOffset = readVariableInteger(offset: chunkOffsetsStart + (chunk - 1) * table.chunkOffsetSize, byteCount: Int(table.chunkOffsetSize)),
+                  let (precedingBytes, size) = sampleSizes(before: UInt64(index), count: indexInChunk, in: table),
+                  let offset = checkedAdd(chunkOffset, precedingBytes),
+                  offset < source.size else {
+                return nil
+            }
+            return (offset, size)
+        }
+        return nil
+    }
+
+    /// The total size of the `count` samples before sample `index` in its chunk, and the size
+    /// of sample `index`.
+    private func sampleSizes(before index: UInt64, count: UInt64, in table: SampleTable) -> (UInt64, UInt64)? {
+        if table.fixedSampleSize > 0 {
+            return (count * UInt64(table.fixedSampleSize), UInt64(table.fixedSampleSize))
+        }
+        guard let sizesOffset = table.sampleSizesOffset,
+              let sizes = readData(offset: sizesOffset + (index - count) * 4, length: (count + 1) * 4),
+              sizes.count == Int(count + 1) * 4 else {
+            return nil
+        }
+        let values = (0...Int(count)).map { UInt64(Self.readUInt32(from: sizes, offset: $0 * 4)) }
+        return (values.dropLast().reduce(0, +), values[Int(count)])
+    }
+
+    /// A clip-level QuickTime camera key from a `keys`/`ilst` item list.
+    private mutating func applyClipExposureValue(_ value: MetadataValue, key: String, path: String) {
+        guard let exposureKey = QuickTimeExposureKey(key: key) else {
+            return
+        }
+        let text: String = switch value {
+        case let .string(rawValue): rawValue
+        case let .signed(rawValue): String(rawValue)
+        case let .unsigned(rawValue): String(rawValue)
+        }
+        appendFinding(namespace: "quicktime.mdta", key: key, value: text, sourcePath: path, byteRange: nil)
+        exposureKey.apply(text: text, to: &rawVideo.exposure.clip)
     }
 
     /// Sums the time-to-sample (`stts`) table to get the track's video sample count.
@@ -563,6 +844,8 @@ struct ISOBMFFMetadataParser {
             if case let .string(rawValue) = value {
                 recordLocation(rawValue, namespace: "quicktime.mdta", key: key, sourcePath: path)
             }
+        case _ where QuickTimeExposureKey(key: key) != nil:
+            applyClipExposureValue(value, key: key, path: path)
         case "samsung.android.utc_offset":
             switch value {
             case let .string(rawValue):

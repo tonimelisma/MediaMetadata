@@ -277,6 +277,10 @@ if let video = result.video {
     print(video.durationSeconds ?? 0, video.frameRate ?? 0, video.codec?.identifier ?? "") // "hevc"
     // A camera log clip's curve and gamut, when the camera recorded them.
     if let log = video.logEncoding { print(log.curve.identifier, log.gamut?.identifier ?? "") } // "sLog3" "sGamut3Cine"
+    // How the camera exposed it, from its per-frame timed metadata: medians over the frames read.
+    if let exposure = video.exposure {
+        print(exposure.exposureValue100 ?? .nan, exposure.sceneIlluminanceLux ?? .nan) // -0.76 nan (a Sony night clip)
+    }
 }
 
 // Persisting results? Store the revision of the row's family beside it. A lower stored
@@ -391,6 +395,21 @@ Sony's from `CaptureGammaEquation` and `CaptureColorPrimaries` in its XAVC NRTM 
 maker's clip: none documents where it records log. Because it is a newly reported field,
 `extractionRevision(for:)` rises for isoBMFF to 4.
 
+## Migrating to 0.9.11
+
+0.9.11 adds `VideoInfo.exposure`, a `VideoExposure`: how a video was exposed, as its camera
+recorded it frame by frame. Sony XAVC's `rtmd` track gives SMPTE RDD 18 acquisition metadata
+(iris, ND, shutter, master gain, ISO); iPhone HDR clips give `scene-illuminance` per frame in a
+`mebx` track; the SMPTE-derived QuickTime camera keys (ISO, shutter time, iris) are read per frame
+or for the clip. Each field is the median over at most 64 frames spread evenly through the track,
+and `exposureValue100` is computed per frame before its median. Reading those frames costs about
+64 more reads of a few kilobytes each inside the media data (`readCost` counts them); a consumer
+whose transport makes each read a round trip can pass `exposureSampleLimit:` to `read(url:)` or
+`read(source:filenameHint:)` (0 reads no samples and keeps the clip-level keys). Because it is a
+newly reported field, `extractionRevision(for:)` rises for isoBMFF to 5. A record read with a
+lower limit is not comparable to one read with the default: store the limit with it if that
+matters.
+
 ## Supported Formats
 
 | Format | Detection | Timestamps | Location | Camera | Video | Notes |
@@ -403,7 +422,7 @@ maker's clip: none documents where it records log. Because it is a newly reporte
 | PNG | ✅ | ✅ | ✅ | ✅ | — | Size from `IHDR`; Exif from an `eXIf` chunk before `IDAT` (one after it is not read: the specification forbids it, and reaching it means walking the image data) |
 | WebP | ✅ | ✅ | ✅ | ✅ | — | Size from the `VP8X` canvas or the `VP8 `/`VP8L` bitstream header; Exif from the `EXIF` chunk |
 | GIF | ✅ | — | — | — | — | Logical screen size; GIF has no standard capture date |
-| ISO BMFF (MP4 / MOV) | ✅ | ✅ | ✅ | ✅ | ✅ | QuickTime metadata, GoPro GPMF, Sony NRTM; duration, frame rate, codec, log encoding (Apple `logs`, Sony NRTM); rotation from the track matrix; `com.apple.quicktime.content.identifier` |
+| ISO BMFF (MP4 / MOV) | ✅ | ✅ | ✅ | ✅ | ✅ | QuickTime metadata, GoPro GPMF, Sony NRTM; duration, frame rate, codec, log encoding (Apple `logs`, Sony NRTM), exposure (Sony `rtmd`, Apple `mebx` and camera keys); rotation from the track matrix; `com.apple.quicktime.content.identifier` |
 | RIFF AVI | ✅ | ✅ | — | — | ✅ | `LIST.INFO` `ICRD` / `IDIT`; `avih`/`strh` duration, frame rate, codec |
 | RIFF WAV | ✅ | ✅ | — | — | — | `LIST.INFO` `ICRD`, Broadcast Wave `bext` origination date |
 | ID3v2 | ✅ | ✅ | — | — | — | `TDRC`, `TDOR`, legacy `TYER`/`TDAT`/`TIME` |

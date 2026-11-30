@@ -45,9 +45,11 @@ public enum MediaMetadataReader {
     /// | jpeg, tiff, png, webp | 3 | Continuous-shooting frame (0.9.5) |
     /// | heif | 4 | Continuous-shooting frame (0.9.5) |
     /// | isoBMFF | 4 | Video log encoding (0.9.10) |
+    /// | isoBMFF | 5 | Video exposure from timed metadata and QuickTime camera keys (0.9.11) |
     public static func extractionRevision(for family: MediaFormat.Family) -> Int {
         switch family {
-        case .heif, .isoBMFF: 4
+        case .isoBMFF: 5
+        case .heif: 4
         case .jpeg, .tiff, .png, .webp: 3
         case .unknown: 2
         case .gif, .riffAVI, .riffWAV, .id3: 0
@@ -68,8 +70,13 @@ public enum MediaMetadataReader {
     /// alongside, never instead),
     /// locations and dimensions are numeric, and the result carries a
     /// definitive-vs-transient ``ReadOutcome``. The call never throws.
-    public static func read(url: URL) -> MediaMetadataResult {
-        MediaMetadataResult(extract(url: url))
+    ///
+    /// - Parameter exposureSampleLimit: the most timed-metadata samples read from one track
+    ///   for ``VideoInfo/exposure``, spread evenly through it. Each costs one read inside the
+    ///   media data, so a transport where a read is a round trip may want fewer; 0 reads none
+    ///   and reports only the exposure the clip-level keys record. Values below 0 are 0.
+    public static func read(url: URL, exposureSampleLimit: Int = VideoExposure.defaultSampleLimit) -> MediaMetadataResult {
+        MediaMetadataResult(extract(url: url, exposureSampleLimit: exposureSampleLimit))
     }
 
     /// Reads media metadata from any ``MediaByteSource``.
@@ -87,9 +94,15 @@ public enum MediaMetadataReader {
     ///     extension and to disambiguate diagnostics. Format detection reads magic bytes,
     ///     so this is advisory and may be omitted entirely.
     ///
+    ///   - exposureSampleLimit: as for ``read(url:exposureSampleLimit:)``.
+    ///
     /// The call never throws, and it does not read the source after returning.
-    public static func read(source: MediaByteSource, filenameHint: String? = nil) -> MediaMetadataResult {
-        MediaMetadataResult(extract(source: source, fileExtension: normalizedExtension(filenameHint)))
+    public static func read(
+        source: MediaByteSource,
+        filenameHint: String? = nil,
+        exposureSampleLimit: Int = VideoExposure.defaultSampleLimit
+    ) -> MediaMetadataResult {
+        MediaMetadataResult(extract(source: source, fileExtension: normalizedExtension(filenameHint), exposureSampleLimit: exposureSampleLimit))
     }
 
     /// Identifies a container from its first bytes, without parsing it.
@@ -184,13 +197,13 @@ public enum MediaMetadataReader {
     /// Internal entry point that produces the full evidence graph
     /// (findings, candidates, provenance, diagnostics, read metrics). The public
     /// ``read(url:)`` maps this into the typed field set; tests exercise it directly.
-    static func extract(url: URL) -> ParsedMetadata {
+    static func extract(url: URL, exposureSampleLimit: Int = VideoExposure.defaultSampleLimit) -> ParsedMetadata {
         let clock = ContinuousClock()
         let readStarted = clock.now
         let fileExtension = url.pathExtension.lowercased()
         do {
             let source = try FileByteSource(url: url)
-            return extract(source: source, fileExtension: fileExtension, readStarted: readStarted, clock: clock)
+            return extract(source: source, fileExtension: fileExtension, exposureSampleLimit: exposureSampleLimit, readStarted: readStarted, clock: clock)
         } catch {
             return openFailureResult(
                 fileExtension: fileExtension,
@@ -200,9 +213,13 @@ public enum MediaMetadataReader {
         }
     }
 
-    static func extract(source: MediaByteSource, fileExtension: String) -> ParsedMetadata {
+    static func extract(
+        source: MediaByteSource,
+        fileExtension: String,
+        exposureSampleLimit: Int = VideoExposure.defaultSampleLimit
+    ) -> ParsedMetadata {
         let clock = ContinuousClock()
-        return extract(source: source, fileExtension: fileExtension, readStarted: clock.now, clock: clock)
+        return extract(source: source, fileExtension: fileExtension, exposureSampleLimit: exposureSampleLimit, readStarted: clock.now, clock: clock)
     }
 
     /// Runs one parse and attaches what it cost.
@@ -220,6 +237,7 @@ public enum MediaMetadataReader {
     private static func extract(
         source: MediaByteSource,
         fileExtension: String,
+        exposureSampleLimit: Int,
         readStarted: ContinuousClock.Instant,
         clock: ContinuousClock
     ) -> ParsedMetadata {
@@ -240,7 +258,7 @@ public enum MediaMetadataReader {
         let coalesced = CachingByteSource(wrapping: transport, chunkSize: internalCoalesceChunkSize)
         let metered = MeteredByteSource(wrapping: coalesced)
         defer { metered.close() }
-        var result = parse(source: metered, fileExtension: fileExtension)
+        var result = parse(source: metered, fileExtension: fileExtension, exposureSampleLimit: max(exposureSampleLimit, 0))
         if let failure = metered.readFailure {
             result = result.markingReadFailure(failure)
         }
@@ -286,7 +304,7 @@ public enum MediaMetadataReader {
         )
     }
 
-    private static func parse(source: MediaByteSource, fileExtension: String) -> ParsedMetadata {
+    private static func parse(source: MediaByteSource, fileExtension: String, exposureSampleLimit: Int) -> ParsedMetadata {
         guard let magic = try? source.data(offset: 0, length: Int(min(source.size, 12))),
               !magic.isEmpty
         else {
@@ -380,7 +398,7 @@ public enum MediaMetadataReader {
         }
 
         if isISOBMFF(source: source, initialData: magic) {
-            var parser = ISOBMFFMetadataParser(source: source, fileExtension: fileExtension)
+            var parser = ISOBMFFMetadataParser(source: source, fileExtension: fileExtension, exposureSampleLimit: exposureSampleLimit)
             return measureParser("MediaMetadata.ISOBMFFMetadataParser") {
                 parser.parse()
             }
@@ -714,9 +732,10 @@ struct RawVideoInfo: Equatable, Sendable {
     var frameRate: Double?
     var codecFourCC: String?
     var logEncoding: LogEncoding?
+    var exposure = RawVideoExposure()
 
     var isEmpty: Bool {
-        durationSeconds == nil && frameRate == nil && codecFourCC == nil && logEncoding == nil
+        durationSeconds == nil && frameRate == nil && codecFourCC == nil && logEncoding == nil && exposure.isEmpty
     }
 }
 
