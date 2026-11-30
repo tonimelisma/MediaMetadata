@@ -16,15 +16,39 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR supersedes its running checks; main and scheduled runs always finish,
+# because each main run decides whether its commit is released.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  # A newer push or description edit supersedes a PR's older run; runs on main are never
-  # cancelled, because each one decides whether its commit is released.
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether this exact tree already passed `CI gate` (script/ci-tested-tree). Checks out the way
+  # the slow jobs do: on a pull request the tree is GitHub's merge commit, which changes when
+  # the base moves. The release builds nothing, so a skipped test run still releases.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the gate's ci-passed-<tree> artifacts
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      tested: ${{ steps.tree.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Was this tree already tested?
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: script/ci-tested-tree "$EVENT_NAME" >> "$GITHUB_OUTPUT"
+
   macos:
     name: macOS (script/verify)
+    needs: [tested]
+    if: ${{ needs.tested.outputs.tested != 'true' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +62,8 @@ jobs:
 
   linux:
     name: Linux (build + test, the Foundation-only core)
+    needs: [tested]
+    if: ${{ needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     container: swift:6.0.3
     steps:
@@ -53,6 +79,8 @@ jobs:
 
   guardrail:
     name: Core target stays platform-neutral
+    needs: [tested]
+    if: ${{ needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,13 +101,15 @@ jobs:
       - name: pr-check
         if: github.event_name == 'pull_request'
         run: script/pr-check
+      - name: ci-tested-tree self-test
+        run: script/ci-tested-tree self-test
 
   # The one required status check. It needs every other job and passes only when each of them
   # succeeded or was skipped, so a cancelled or failed job can never be merged around.
   gate:
     name: CI gate
     if: always()
-    needs: [macos, linux, guardrail, process]
+    needs: [tested, macos, linux, guardrail, process]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
@@ -88,3 +118,15 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
+          echo "$NEEDS" | jq -e '.tested.result == "success"' >/dev/null
+      # The proof script/ci-tested-tree looks for: this tree passed. Tiny, kept 30 days.
+      - name: Record the passed tree
+        if: needs.tested.outputs.tree != ''
+        run: mkdir -p passed && echo "$GITHUB_RUN_ID" > passed/run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.tested.outputs.tree != ''
+        with:
+          name: ci-passed-${{ needs.tested.outputs.tree }}
+          path: passed/run
+          retention-days: 30
+          overwrite: true
