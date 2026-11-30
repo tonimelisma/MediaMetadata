@@ -1,7 +1,7 @@
 #!/bin/sh
 # Everything CI checks, in one command: the core target's imports, build, the test suite
 # (xcodebuild too on macOS, as CI's macOS job runs it), and the requirement/doc traceability
-# check. Run before every push. CI runs the same steps on macOS and Linux.
+# check. CI's macOS job runs it; sessions don't run it locally before pushing.
 set -eu
 cd "$(dirname "$0")/.."
 script/check-platform-neutral

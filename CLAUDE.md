@@ -96,7 +96,8 @@ visionOS 1+ and Linux. Swift 6 language mode, XCTest. The consumer docs are `REA
 
 ```sh
 script/verify                     # everything CI checks: imports guardrail, build, tests,
-                                  #   xcodebuild on macOS, process-check (run before every push)
+                                  #   xcodebuild on macOS, process-check (CI runs it; see
+                                  #   Increment lifecycle)
 swift build                       # fast compile check
 swift test                        # the whole test suite
 swift test --filter ExposureTests/testEveryExposureTagIsReported   # one test
@@ -112,9 +113,9 @@ There is no formatter configured; follow the style above.
 Sessions run in two modes. In a cloud session (claude.ai/code, Ubuntu without Swift) the
 SessionStart hook in `.claude/settings.json` runs `script/cloud-setup.sh`, which installs the
 Swift release CI's Linux job uses (signature-checked, into `/opt/swift-<version>`); update its
-default version when CI's `swift:` image moves. On a Mac, `swift test` and `xcodebuild` also run
-locally (`script/verify` runs both). Either way CI is the verification: its macOS and Linux jobs
-decide. The golden test skips the three large public fixtures unless
+default version when CI's `swift:` image moves. On a Mac, `swift test --filter` and `xcodebuild`
+also run locally, for the tests you wrote or touched. Either way CI is the verification: its macOS
+and Linux jobs decide. The golden test skips the three large public fixtures unless
 `script/check-local-fixtures.sh` fetched them; a limited network must allow the hosts listed in
 `Tests/Fixtures/README.md`.
 
@@ -138,7 +139,10 @@ decide. The golden test skips the three large public fixtures unless
 2. **Ready**: write the Definition of Ready in the PR body: the problem, requirement IDs or
    issue, acceptance criteria, what is out of scope.
 3. **Test first**, then implement with the instrumentation flywheel.
-4. **Verify** with the one verify command; it must be green before pushing.
+4. **Verify in CI, once.** Locally run only the tests you wrote or touched (red, then green) and
+   the seconds-long checks (format, lint). Never run the full suite or `script/verify` locally as
+   a pre-push gate: push, open the PR and let CI run it; do the docs while it runs. Reproduce a CI
+   failure locally with only the failing test.
 5. **Docs** (requirements, architecture, ADRs, lessons, this file) in the same PR.
 6. **Land**: PR, wait for `CI gate`, squash-merge, which releases (see Git, CI and PRs).
 7. **Report**: after the merge, one PR comment with the Definition of Done checklist and the final
@@ -157,19 +161,27 @@ of merged PRs. That information belongs in the PR and its comments.
   the body, and that a PR titled `fix...` changes a test.
 - `CI gate` is the one required check: a job that needs every other job. Wait for it
   (`script/stage pre-merge <PR>`), and fix every failure; never bypass it.
-- Squash-merge as soon as `CI gate` is green, without asking: in a cloud session with
+- Squash-merge as soon as `CI gate` is green, without asking, in every session with
   `gh api -X PUT repos/<owner>/<repo>/pulls/<N>/merge -f merge_method=squash -f sha=<head sha>`
-  (`script/stage post-merge <PR>` does this); locally with `gh pr merge --auto --squash`.
+  (`script/stage post-merge <PR>` does this). Never `gh pr merge`: it uses GraphQL, which cloud
+  sessions can't reach. A PR need not be up to date with main: the push to main tests the merged
+  tree again unless it is exactly the tree the PR tested (`script/ci-tested-tree`), and a
+  release ships only a main commit whose `CI gate` passed. A red main is fixed before new work.
+- CI never tests the same tree twice: slow jobs skip when `script/ci-tested-tree` finds the tree
+  already passed (a description edit, a re-run, an up-to-date merge); the weekly run always runs
+  everything.
 - Merging to main releases; nobody tags or publishes by hand.
 - The cloud sessions' GitHub proxy refuses tag pushes, branch deletion and GraphQL: use the REST
   API (`gh api`), and leave branch deletion to GitHub's delete-on-merge and the branch-cleanup
   workflow.
 - Commit messages: an imperative subject saying what changed; the body says why.
 - CI (`.github/workflows/ci.yml`, workflow `CI`) runs on every PR (including description edits),
-  every push to main, weekly on main and by hand: `macOS` runs `script/verify` (build, `swift
-  test`, `xcodebuild … test`, process-check), `Linux` builds and tests in the `swift:6.0`
-  container, `guardrail` runs `script/check-platform-neutral`, `process` runs process-check and
-  pr-check, and `CI gate` needs them all.
+  every push to main, weekly on main and by hand: `tested` decides whether this tree already
+  passed, `macOS` runs `script/verify` (build, `swift test`, `xcodebuild … test`,
+  process-check), `Linux` builds and tests in the `swift:6.0` container, `guardrail` runs
+  `script/check-platform-neutral` (those three skip on an already-tested tree), `process` runs
+  process-check, pr-check and the `script/ci-tested-tree` self-test, and `CI gate` needs them
+  all. A new push to a PR cancels its older run; main and scheduled runs always finish.
 - Release (`.github/workflows/release.yml`, a library release: tag and notes, nothing built):
   when CI succeeds on a push to main, it tags that commit with the next patch in the series
   `VERSION` names (`0.9` → `0.9.7` after `0.9.6`; no `v` prefix) and creates a GitHub release
@@ -193,7 +205,8 @@ An increment is done when every line holds; the final report marks each ✅ or �
 - [ ] Start stage clean: main CI, the last scheduled run and recent review comments were green or
       fixed first.
 - [ ] Tests first; the regression test's red output before the fix is quoted.
-- [ ] The verify command is green, and CI is green on the final commit.
+- [ ] The new and changed tests ran red, then green, locally; `CI gate` is green on the final
+      commit.
 - [ ] Traceability and doc checks (`script/process-check`, `script/pr-check`) are green.
 - [ ] Docs and CLAUDE.md are updated in the same PR.
 - [ ] Instrumentation reviewed on touched paths: what was added, what removed, or why it is
