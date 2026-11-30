@@ -151,11 +151,15 @@ GitHub issues.
 - **MM-053** The reader shall report a video's exposure from SMPTE RDD 18 acquisition metadata in
   its first `rtmd` track — the Lens Unit set's iris (none for a closed iris), the Camera Unit
   set's ND, shutter (angle at the capture frame rate over time), master gain and ISO — as the
-  median over at most 64 samples spread evenly through the track, with EV100 computed per frame.
+  median over at most 64 samples (MM-055) spread evenly through the track, with EV100 computed per
+  frame.
   [verified]
 - **MM-054** The reader shall report Apple's per-frame scene illuminance (only with the milli-lux
   data type) and the QuickTime camera keys for ISO, shutter time and iris from `mebx` timed
   metadata, the clip-level keys filling what a frame does not record. [verified]
+- **MM-055** When a read is given an `exposureSampleLimit`, the reader shall read at most that many
+  timed-metadata samples per track (none for 0 or below), still reporting the clip-level keys.
+  ([ADR 0005](adr/0005-mechanism-here-policy-in-the-consumer.md)) [verified]
 
 ## Persistence and the real-media corpus
 

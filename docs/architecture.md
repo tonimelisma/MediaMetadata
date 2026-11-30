@@ -203,7 +203,8 @@ transport round trip per file.
   F-Log2 C) is its curve with that gamut.
 - `VideoInfo.exposure` (`VideoExposure`) is a summary of per-frame exposure. A `meta`
   track's sample table (`stsz`, `stsc`, `stco`/`co64`) is recorded, not read, during the walk;
-  when the track ends, at most 64 samples spread evenly through it are located first (the
+  when the track ends, at most `exposureSampleLimit` samples (64 by default; the consumer's
+  cost policy, ADR 0005) spread evenly through it are located first (the
   tables are in `moov`) and then read (the samples are in `mdat`), so a one-region read buffer
   fetches each region once. An `rtmd` sample is SMPTE RDD 18 KLV after a maker header whose
   first two bytes give its length; tags are read only from the Lens Unit and Camera Unit sets

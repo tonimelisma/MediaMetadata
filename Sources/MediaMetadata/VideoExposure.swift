@@ -4,10 +4,10 @@ import Foundation
 /// timed-metadata track records, with the clip-level camera keys filling what a frame does
 /// not record.
 ///
-/// Every value is the median over the frames read. A track of more than
-/// ``maximumSamplesRead`` samples is read at that many frames spread evenly through it, so a
-/// read costs the same for a long clip as for a short one. The sources, and which fields each
-/// records:
+/// Every value is the median over the frames read. A track of more samples than the read's
+/// `exposureSampleLimit` (``defaultSampleLimit`` unless the consumer chose another) is read at
+/// that many frames spread evenly through it, so a read costs the same for a long clip as for
+/// a short one. The sources, and which fields each records:
 ///
 /// - SMPTE RDD 18 acquisition metadata in an `rtmd` track (Sony XAVC): the iris from the Lens
 ///   Unit set, and ND, shutter, master gain and ISO from the Camera Unit set.
@@ -17,8 +17,9 @@ import Foundation
 ///   `com.apple.quicktime.camera.lens_irisfnumber`.
 /// - The same QuickTime camera keys at track or movie level, for the whole clip.
 public struct VideoExposure: Equatable, Sendable {
-    /// The most timed-metadata samples read from one track.
-    public static let maximumSamplesRead = 64
+    /// The most timed-metadata samples a read takes from one track unless told otherwise:
+    /// about one read of a few kilobytes each inside the media data.
+    public static let defaultSampleLimit = 64
 
     /// The timed-metadata samples the summary was taken from; 0 when only clip-level keys
     /// record the exposure.

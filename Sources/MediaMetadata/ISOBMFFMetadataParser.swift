@@ -93,6 +93,8 @@ struct ISOBMFFMetadataParser {
 
     private let source: MediaByteSource
     private let fileExtension: String
+    /// The most timed-metadata samples read from one track (``VideoExposure/defaultSampleLimit``).
+    private let exposureSampleLimit: Int
     private var brand: String?
     private var findings: [MetadataFinding] = []
     private var timestamps: [CaptureTimestampCandidate] = []
@@ -150,9 +152,10 @@ struct ISOBMFFMetadataParser {
         var chunkOffsetSize: UInt64 = 4
     }
 
-    init(source: MediaByteSource, fileExtension: String) {
+    init(source: MediaByteSource, fileExtension: String, exposureSampleLimit: Int = VideoExposure.defaultSampleLimit) {
         self.source = source
         self.fileExtension = fileExtension
+        self.exposureSampleLimit = exposureSampleLimit
     }
 
     mutating func parse() -> ParsedMetadata {
@@ -492,12 +495,12 @@ struct ISOBMFFMetadataParser {
     }
 
     /// Reads the exposure of a timed-metadata track — the first `rtmd` track, and each `mebx`
-    /// track for the Apple keys no earlier track gave — from up to
-    /// ``VideoExposure/maximumSamplesRead`` of its samples, spread evenly through it.
+    /// track for the Apple keys no earlier track gave — from up to `exposureSampleLimit` of
+    /// its samples, spread evenly through it.
     private mutating func readTimedExposure(path: String) {
         let isAcquisitionMetadata = currentTrack.codecFourCC == "rtmd" && !readAcquisitionMetadataTrack
         let keys = currentTrack.mebxKeys.filter { !readQuickTimeExposureKeys.contains($0.value) }
-        guard isAcquisitionMetadata || !keys.isEmpty else {
+        guard exposureSampleLimit > 0, isAcquisitionMetadata || !keys.isEmpty else {
             return
         }
         let table = currentTrack.sampleTable
@@ -506,7 +509,7 @@ struct ISOBMFFMetadataParser {
         // Every sample is located before any is read: the tables are in `moov` and the
         // samples in `mdat`, and interleaving them would make a read buffer that holds one
         // region fetch `moov` again for every sample.
-        let locations = Self.summarisedSampleIndices(count: table.sampleCount).map { sampleLocation($0, in: table) }
+        let locations = Self.summarisedSampleIndices(count: table.sampleCount, limit: exposureSampleLimit).map { sampleLocation($0, in: table) }
         for location in locations {
             guard let location,
                   let data = readData(offset: location.offset, length: min(location.size, Self.maxTimedSampleReadLength)) else {
@@ -532,10 +535,10 @@ struct ISOBMFFMetadataParser {
         }
     }
 
-    /// Every sample of a track of up to ``VideoExposure/maximumSamplesRead``; else the
-    /// middle sample of each of that many equal parts of the track.
-    private static func summarisedSampleIndices(count: UInt32) -> [UInt32] {
-        let limit = UInt64(VideoExposure.maximumSamplesRead)
+    /// Every sample of a track of up to `limit`; else the middle sample of each of `limit`
+    /// equal parts of the track.
+    private static func summarisedSampleIndices(count: UInt32, limit: Int) -> [UInt32] {
+        let limit = UInt64(limit)
         guard UInt64(count) > limit else {
             return Array(0..<count)
         }

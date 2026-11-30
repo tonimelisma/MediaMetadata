@@ -403,8 +403,12 @@ recorded it frame by frame. Sony XAVC's `rtmd` track gives SMPTE RDD 18 acquisit
 `mebx` track; the SMPTE-derived QuickTime camera keys (ISO, shutter time, iris) are read per frame
 or for the clip. Each field is the median over at most 64 frames spread evenly through the track,
 and `exposureValue100` is computed per frame before its median. Reading those frames costs about
-64 more reads of a few kilobytes each (`readCost` counts them). Because it is a newly reported
-field, `extractionRevision(for:)` rises for isoBMFF to 5.
+64 more reads of a few kilobytes each inside the media data (`readCost` counts them); a consumer
+whose transport makes each read a round trip can pass `exposureSampleLimit:` to `read(url:)` or
+`read(source:filenameHint:)` (0 reads no samples and keeps the clip-level keys). Because it is a
+newly reported field, `extractionRevision(for:)` rises for isoBMFF to 5. A record read with a
+lower limit is not comparable to one read with the default: store the limit with it if that
+matters.
 
 ## Supported Formats
 

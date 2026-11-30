@@ -134,6 +134,27 @@ final class VideoExposureTests: XCTestCase {
         XCTAssertEqual(exposure.isoSensitivity, 3250)
     }
 
+    // Validates: MM-055
+    /// The frame budget is the consumer's: a transport where each read is a round trip may
+    /// take fewer, or none and keep only what the clip-level keys record.
+    func testTheConsumerChoosesHowManySamplesAreRead() throws {
+        let samples = (0..<100).map { rtmdSample(iris: 0xE000, shutter: (1, 50), iso: UInt16(100 + $0)) }
+        let bytes = movie(rtmdSamples: samples, videoTrackMetadata: [("com.apple.quicktime.camera.lens_irisfnumber", "F2.8")])
+        let url = directory.appendingPathComponent("limit.mp4")
+        try bytes.write(to: url)
+        let eight = try XCTUnwrap(MediaMetadataReader.read(url: url, exposureSampleLimit: 8).video?.exposure)
+        XCTAssertEqual(eight.samplesRead, 8)
+        let none = try XCTUnwrap(MediaMetadataReader.read(url: url, exposureSampleLimit: 0).video?.exposure)
+        XCTAssertEqual(none, VideoExposure(fNumber: 2.8))
+        XCTAssertEqual(MediaMetadataReader.read(url: url, exposureSampleLimit: -3).video?.exposure, none)
+        let fromSource = MediaMetadataReader.read(source: InMemorySource(bytes: bytes), filenameHint: "a.mp4", exposureSampleLimit: 0)
+        XCTAssertEqual(fromSource.video?.exposure, none)
+        XCTAssertGreaterThan(
+            MediaMetadataReader.read(url: url).readCost.readOperationCount,
+            MediaMetadataReader.read(url: url, exposureSampleLimit: 0).readCost.readOperationCount
+        )
+    }
+
     // Validates: MM-053
     /// Samples spread over chunks of different lengths, with a size table, are each found.
     func testSamplesAreLocatedThroughVariableChunksAndSampleSizes() throws {
