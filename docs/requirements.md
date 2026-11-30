@@ -148,6 +148,14 @@ GitHub issues.
   HLG, standard gammas, an unknown identifier or another maker's file. [verified]
 - **MM-052** Log curve and gamut identifiers shall be stable strings that round-trip through
   `LogCurve(identifier:)` and `LogGamut(identifier:)`. [verified]
+- **MM-053** The reader shall report a video's exposure from SMPTE RDD 18 acquisition metadata in
+  its first `rtmd` track — the Lens Unit set's iris (none for a closed iris), the Camera Unit
+  set's ND, shutter (angle at the capture frame rate over time), master gain and ISO — as the
+  median over at most 64 samples spread evenly through the track, with EV100 computed per frame.
+  [verified]
+- **MM-054** The reader shall report Apple's per-frame scene illuminance (only with the milli-lux
+  data type) and the QuickTime camera keys for ISO, shutter time and iris from `mebx` timed
+  metadata, the clip-level keys filling what a frame does not record. [verified]
 
 ## Persistence and the real-media corpus
 

@@ -201,6 +201,15 @@ transport round trip per file.
   `CaptureGammaEquation`/`CaptureColorPrimaries`. The sample entry wins. Both raw values are
   kept as findings; an unknown identifier reports `nil`. A gamut-only variant (Apple Log 2,
   F-Log2 C) is its curve with that gamut.
+- `VideoInfo.exposure` (`VideoExposure`) is a summary of per-frame exposure. A `meta`
+  track's sample table (`stsz`, `stsc`, `stco`/`co64`) is recorded, not read, during the walk;
+  when the track ends, at most 64 samples spread evenly through it are located first (the
+  tables are in `moov`) and then read (the samples are in `mdat`), so a one-region read buffer
+  fetches each region once. An `rtmd` sample is SMPTE RDD 18 KLV after a maker header whose
+  first two bytes give its length; tags are read only from the Lens Unit and Camera Unit sets
+  that define them, from the sample's first 4 KiB. A `mebx` sample entry's `keys` box maps local
+  key IDs to keys and data types. The internal evidence keeps every frame read and the
+  clip-level keys; the public projection takes medians, computing EV100 per frame first.
 - `PixelGeometry` reports the **stored** raster size (how Exif, HEIF `ispe` and a
   track header all record it) plus `Orientation`. For PNG, WebP and GIF the container
   header (`IHDR`, `VP8X`/`VP8 `/`VP8L`, the logical screen) is the size source and wins

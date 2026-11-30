@@ -1235,17 +1235,22 @@ public struct VideoInfo: Equatable, Sendable {
     /// The camera log encoding the file records for its video, when it records one this
     /// library recognises; nil when the file records none (most video) or an unknown one.
     public let logEncoding: LogEncoding?
+    /// How the video was exposed, as its camera recorded it frame by frame; nil when the file
+    /// records no exposure this library reads.
+    public let exposure: VideoExposure?
 
     public init(
         durationSeconds: Double? = nil,
         frameRate: Double? = nil,
         codec: VideoCodec? = nil,
-        logEncoding: LogEncoding? = nil
+        logEncoding: LogEncoding? = nil,
+        exposure: VideoExposure? = nil
     ) {
         self.durationSeconds = durationSeconds
         self.frameRate = frameRate
         self.codec = codec
         self.logEncoding = logEncoding
+        self.exposure = exposure
     }
 }
 
@@ -1258,7 +1263,8 @@ extension VideoInfo {
             durationSeconds: raw.durationSeconds,
             frameRate: raw.frameRate,
             codec: raw.codecFourCC.map(VideoCodec.init(fourCC:)),
-            logEncoding: raw.logEncoding
+            logEncoding: raw.logEncoding,
+            exposure: VideoExposure(raw.exposure)
         )
     }
 }
