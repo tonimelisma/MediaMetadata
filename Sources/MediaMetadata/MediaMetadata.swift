@@ -45,7 +45,7 @@ public enum MediaMetadataReader {
     /// | jpeg, tiff, png, webp | 3 | Continuous-shooting frame (0.9.5) |
     /// | heif | 4 | Continuous-shooting frame (0.9.5) |
     /// | isoBMFF | 4 | Video log encoding (0.9.10) |
-    /// | isoBMFF | 5 | Video exposure from timed metadata and QuickTime camera keys (0.9.11) |
+    /// | isoBMFF | 5 | Video exposure from timed metadata and QuickTime camera keys (0.9.12) |
     public static func extractionRevision(for family: MediaFormat.Family) -> Int {
         switch family {
         case .isoBMFF: 5
