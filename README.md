@@ -395,9 +395,9 @@ Sony's from `CaptureGammaEquation` and `CaptureColorPrimaries` in its XAVC NRTM 
 maker's clip: none documents where it records log. Because it is a newly reported field,
 `extractionRevision(for:)` rises for isoBMFF to 4.
 
-## Migrating to 0.9.11
+## Migrating to 0.9.12
 
-0.9.11 adds `VideoInfo.exposure`, a `VideoExposure`: how a video was exposed, as its camera
+0.9.12 adds `VideoInfo.exposure`, a `VideoExposure`: how a video was exposed, as its camera
 recorded it frame by frame. Sony XAVC's `rtmd` track gives SMPTE RDD 18 acquisition metadata
 (iris, ND, shutter, master gain, ISO); iPhone HDR clips give `scene-illuminance` per frame in a
 `mebx` track; the SMPTE-derived QuickTime camera keys (ISO, shutter time, iris) are read per frame
