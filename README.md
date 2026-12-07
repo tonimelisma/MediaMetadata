@@ -6,9 +6,11 @@ strongly-typed field set — typed dates, location, camera, and video facts, plu
 definitive-vs-transient outcome — without touching ImageIO, AVFoundation, AppKit,
 or UIKit.
 
-> **Active Development** — MediaMetadata is under active development. APIs,
-> supported formats, and data models may evolve. Issues, suggestions, and pull
-> requests are welcome.
+> **Moved.** MediaMetadata now lives in the Otos repository, as a local Swift package at
+> [`MediaMetadata/`](https://github.com/tonimelisma/Otos/tree/main/MediaMetadata)
+> ([ADR 0079](https://github.com/tonimelisma/Otos/blob/main/docs/adr/0079-mediametadata-lives-in-the-repository.md)).
+> This repository keeps its history up to 0.9.13 and takes no more changes; open issues
+> and pull requests against Otos.
 
 ## Installation
 
